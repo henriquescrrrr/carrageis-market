@@ -22,38 +22,14 @@ public class GuiManager {
     // Track open GUIs per player
     private final Map<UUID, MarketGui> openGuis = new HashMap<>();
 
-    // GUI builders/templates
-    private final MainMenuGui mainMenuGui;
-    private final CommunityMenuGui communityMenuGui;
-    private final AuctionsMenuGui auctionsMenuGui;
-    private final BrowseMarketGui browseMarketGui;
-    private final BrowseAuctionsGui browseAuctionsGui;
-    private final CreateListingGui createListingGui;
-    private final CreateAuctionGui createAuctionGui;
-    private final MyListingsGui myListingsGui;
-    private final MyAuctionsGui myAuctionsGui;
-    private final ClaimGui claimGui;
-    private final EarningsGui earningsGui;
-    private final HelpGui helpGui;
-    private final AdminGui adminGui;
+    // Every open() builds a new GUI object. The GUIs keep per-player state (the
+    // viewer, the page, the loaded listings, the item being listed, the
+    // double-submit flag), so one shared instance let players overwrite each
+    // other's screens, and CreateListingGui's submit flag, never reset after a
+    // successful listing, blocked every later listing on the server until restart.
 
     public GuiManager(Market plugin) {
         this.plugin = plugin;
-
-        // Initialize GUI handlers
-        this.mainMenuGui = new MainMenuGui(plugin, this);
-        this.communityMenuGui = new CommunityMenuGui(plugin, this);
-        this.auctionsMenuGui = new AuctionsMenuGui(plugin, this);
-        this.browseMarketGui = new BrowseMarketGui(plugin, this);
-        this.browseAuctionsGui = new BrowseAuctionsGui(plugin, this);
-        this.createListingGui = new CreateListingGui(plugin, this);
-        this.createAuctionGui = new CreateAuctionGui(plugin, this);
-        this.myListingsGui = new MyListingsGui(plugin, this);
-        this.myAuctionsGui = new MyAuctionsGui(plugin, this);
-        this.claimGui = new ClaimGui(plugin, this);
-        this.earningsGui = new EarningsGui(plugin, this);
-        this.helpGui = new HelpGui(plugin, this);
-        this.adminGui = new AdminGui(plugin, this);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -62,17 +38,17 @@ public class GuiManager {
 
     /** Opens the main hub menu */
     public void openMainMenu(Player player) {
-        mainMenuGui.open(player);
+        new MainMenuGui(plugin, this).open(player);
     }
 
     /** Opens the Community Market sub-menu */
     public void openCommunityMenu(Player player) {
-        communityMenuGui.open(player);
+        new CommunityMenuGui(plugin, this).open(player);
     }
 
     /** Opens the Auctions sub-menu with origin-aware back navigation */
     public void openAuctionsMenu(Player player, NavigationOrigin origin) {
-        auctionsMenuGui.open(player, origin);
+        new AuctionsMenuGui(plugin, this).open(player, origin);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -81,12 +57,12 @@ public class GuiManager {
 
     /** Opens browse market with origin tracking */
     public void openBrowseMarket(Player player, int page, NavigationOrigin origin) {
-        browseMarketGui.open(player, page, origin);
+        new BrowseMarketGui(plugin, this).open(player, page, origin);
     }
 
     /** Opens browse market (legacy — defaults to MAIN_MENU origin) */
     public void openBrowseMarket(Player player, int page) {
-        browseMarketGui.open(player, page, NavigationOrigin.COMMUNITY_MENU);
+        new BrowseMarketGui(plugin, this).open(player, page, NavigationOrigin.COMMUNITY_MENU);
     }
 
     /** Opens the create listing flow (starts with item selection) */
@@ -96,12 +72,12 @@ public class GuiManager {
 
     /** Opens the player's listings GUI with origin tracking */
     public void openMyListings(Player player, NavigationOrigin origin) {
-        myListingsGui.open(player, origin);
+        new MyListingsGui(plugin, this).open(player, origin);
     }
 
     /** Opens the player's listings GUI (legacy — defaults to COMMUNITY_MENU origin) */
     public void openMyListings(Player player) {
-        myListingsGui.open(player, NavigationOrigin.COMMUNITY_MENU);
+        new MyListingsGui(plugin, this).open(player, NavigationOrigin.COMMUNITY_MENU);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -110,12 +86,12 @@ public class GuiManager {
 
     /** Opens browse auctions with origin tracking */
     public void openBrowseAuctions(Player player, int page, NavigationOrigin origin) {
-        browseAuctionsGui.open(player, page, origin);
+        new BrowseAuctionsGui(plugin, this).open(player, page, origin);
     }
 
     /** Opens browse auctions (legacy — defaults to AUCTIONS_MENU origin) */
     public void openBrowseAuctions(Player player, int page) {
-        browseAuctionsGui.open(player, page, NavigationOrigin.AUCTIONS_MENU);
+        new BrowseAuctionsGui(plugin, this).open(player, page, NavigationOrigin.AUCTIONS_MENU);
     }
 
     /** Opens the create auction flow (starts with item selection) */
@@ -125,12 +101,12 @@ public class GuiManager {
 
     /** Opens the player's auctions GUI with origin tracking */
     public void openMyAuctions(Player player, NavigationOrigin origin) {
-        myAuctionsGui.open(player, origin);
+        new MyAuctionsGui(plugin, this).open(player, origin);
     }
 
     /** Opens the player's auctions GUI (legacy — defaults to AUCTIONS_MENU origin) */
     public void openMyAuctions(Player player) {
-        myAuctionsGui.open(player, NavigationOrigin.AUCTIONS_MENU);
+        new MyAuctionsGui(plugin, this).open(player, NavigationOrigin.AUCTIONS_MENU);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -139,22 +115,22 @@ public class GuiManager {
 
     /** Opens the claim GUI with origin tracking */
     public void openClaim(Player player, NavigationOrigin origin) {
-        claimGui.open(player, origin);
+        new ClaimGui(plugin, this).open(player, origin);
     }
 
     /** Opens the claim GUI (legacy — defaults to COMMUNITY_MENU origin) */
     public void openClaim(Player player) {
-        claimGui.open(player, NavigationOrigin.COMMUNITY_MENU);
+        new ClaimGui(plugin, this).open(player, NavigationOrigin.COMMUNITY_MENU);
     }
 
     /** Opens the earnings GUI with origin tracking */
     public void openEarnings(Player player, NavigationOrigin origin) {
-        earningsGui.open(player, origin);
+        new EarningsGui(plugin, this).open(player, origin);
     }
 
     /** Opens the earnings GUI (legacy — defaults to COMMUNITY_MENU origin) */
     public void openEarnings(Player player) {
-        earningsGui.open(player, NavigationOrigin.COMMUNITY_MENU);
+        new EarningsGui(plugin, this).open(player, NavigationOrigin.COMMUNITY_MENU);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -163,12 +139,12 @@ public class GuiManager {
 
     /** Opens the help GUI */
     public void openHelp(Player player) {
-        helpGui.open(player);
+        new HelpGui(plugin, this).open(player);
     }
 
     /** Opens the admin panel */
     public void openAdmin(Player player) {
-        adminGui.open(player);
+        new AdminGui(plugin, this).open(player);
     }
 
     /** Opens a number input GUI */
@@ -228,19 +204,4 @@ public class GuiManager {
     public Market getPlugin() {
         return plugin;
     }
-
-    // Getters for GUI handlers
-    public MainMenuGui getMainMenuGui() { return mainMenuGui; }
-    public CommunityMenuGui getCommunityMenuGui() { return communityMenuGui; }
-    public AuctionsMenuGui getAuctionsMenuGui() { return auctionsMenuGui; }
-    public BrowseMarketGui getBrowseMarketGui() { return browseMarketGui; }
-    public BrowseAuctionsGui getBrowseAuctionsGui() { return browseAuctionsGui; }
-    public CreateListingGui getCreateListingGui() { return createListingGui; }
-    public CreateAuctionGui getCreateAuctionGui() { return createAuctionGui; }
-    public MyListingsGui getMyListingsGui() { return myListingsGui; }
-    public MyAuctionsGui getMyAuctionsGui() { return myAuctionsGui; }
-    public ClaimGui getClaimGui() { return claimGui; }
-    public EarningsGui getEarningsGui() { return earningsGui; }
-    public HelpGui getHelpGui() { return helpGui; }
-    public AdminGui getAdminGui() { return adminGui; }
 }

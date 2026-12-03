@@ -29,12 +29,16 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        plugin.getClaimService().recoverSavedClaims(player);
+        plugin.getBuyOrderService().recoverPlayer(player);
+        plugin.getKitService().onJoin(player);
 
         // Delay notification slightly to ensure player is fully loaded
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (!player.isOnline()) return;
 
             notifyPendingItems(player);
+            plugin.getPriceAlertService().notifyOnJoin(player);
         }, 40L); // 2 second delay
     }
 
@@ -90,27 +94,15 @@ public class PlayerListener implements Listener {
                     }
                 });
 
-        // Check for any failed deposits stored as pending earnings (fallback)
-        plugin.getEarningsService().getPendingEarnings(player.getUniqueId())
-                .thenAccept(earnings -> {
-                    if (earnings > 0) {
-                        // Attempt to deposit the failed earnings now
-                        plugin.getEconomyManager().depositCents(
-                                player.getUniqueId(),
-                                pt.henrique.market.economy.EconomyManager.toCents(earnings),
-                                "Market: Recovering failed deposit"
-                        ).thenAccept(success -> {
-                            if (success) {
-                                plugin.getDatabaseManager().withdrawAllEarnings(player.getUniqueId());
-                                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                                    if (player.isOnline()) {
-                                        player.sendMessage(msgManager.getPrefixedP(player, "messages.earnings-recovered",
-                                                "amount", msgManager.formatCurrency(earnings)));
-                                    }
-                                });
-                            }
-                        });
+        plugin.getEarningsService().withdrawAll(player).thenAccept(result -> {
+            if (result.isSuccess()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (player.isOnline()) {
+                        player.sendMessage(msgManager.getPrefixedP(player, "messages.earnings-recovered",
+                                "amount", msgManager.formatCurrency(result.getAmount())));
                     }
                 });
+            }
+        });
     }
 }

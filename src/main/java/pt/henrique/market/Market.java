@@ -1,6 +1,7 @@
 package pt.henrique.market;
 
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import pt.henrique.market.command.MarketCommand;
 import pt.henrique.market.command.SellCommand;
 import pt.henrique.market.config.ConfigManager;
@@ -33,7 +34,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.sql.SQLException;
 import java.util.Map;
+import java.util.logging.Level;
 
 
 /**
@@ -41,7 +44,7 @@ import java.util.Map;
  * Server Shop (server-run buy/sell), Community Market (player listings),
  * and Auctions into one GUI-driven experience.
  */
-public final class Market extends JavaPlugin {
+public class Market extends JavaPlugin {
 
     private static Market instance;
 
@@ -56,9 +59,13 @@ public final class Market extends JavaPlugin {
     private ClaimService claimService;
     private EarningsService earningsService;
     private TransactionService transactionService;
+    private BuyOrderService buyOrderService;
+    private PriceAlertService priceAlertService;
+    private KitService kitService;
 
     private AuctionTask auctionTask;
     private ExpiredListingTask expiredListingTask;
+    private BukkitTask communityMaintenance;
 
     // Server Shop components
     private ShopPriceManager shopPriceManager;
@@ -118,6 +125,20 @@ public final class Market extends JavaPlugin {
         // Initialize GUI manager
         guiManager = new GuiManager(this);
 
+        buyOrderService = new BuyOrderService(this);
+        priceAlertService = new PriceAlertService(this);
+        kitService = new KitService(this);
+        try {
+            earningsService.initialize();
+            buyOrderService.initialize();
+            priceAlertService.initialize();
+            kitService.initialize();
+        } catch (SQLException failure) {
+            getLogger().log(Level.SEVERE, "Could not initialize the community market tables", failure);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
         // Register unified /market command (aliases: /m, /shop, /cmarket, /servershop)
         MarketCommand marketCommand = new MarketCommand(this);
         var command = getCommand("market");
@@ -176,8 +197,10 @@ public final class Market extends JavaPlugin {
     public void onDisable() {
         if (auctionTask != null) auctionTask.cancel();
         if (expiredListingTask != null) expiredListingTask.cancel();
+        if (communityMaintenance != null) communityMaintenance.cancel();
         if (guiManager != null) guiManager.closeAllGuis();
         if (shopGuiManager != null) shopGuiManager.closeAllGuis();
+        if (buyOrderService != null) buyOrderService.shutdown();
         if (databaseManager != null) databaseManager.shutdown();
         getLogger().info("Market has been disabled!");
     }
@@ -227,6 +250,11 @@ public final class Market extends JavaPlugin {
         int expiredInterval = configManager.getExpiredCheckInterval() * 60 * 20;
         expiredListingTask = new ExpiredListingTask(this);
         expiredListingTask.runTaskTimerAsynchronously(this, expiredInterval, expiredInterval);
+
+        communityMaintenance = getServer().getScheduler().runTaskTimer(this, () -> {
+            buyOrderService.maintain();
+            kitService.expire();
+        }, 20L, 20L * 30);
     }
 
     public void reload() {
@@ -268,6 +296,9 @@ public final class Market extends JavaPlugin {
     public ClaimService getClaimService() { return claimService; }
     public EarningsService getEarningsService() { return earningsService; }
     public TransactionService getTransactionService() { return transactionService; }
+    public BuyOrderService getBuyOrderService() { return buyOrderService; }
+    public PriceAlertService getPriceAlertService() { return priceAlertService; }
+    public KitService getKitService() { return kitService; }
     public ShopPriceManager getShopPriceManager() { return shopPriceManager; }
     public ShopPricingService getShopPricingService() { return shopPricingService; }
     public ShopTransactionService getShopTransactionService() { return shopTransactionService; }

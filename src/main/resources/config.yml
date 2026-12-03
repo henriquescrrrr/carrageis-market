@@ -79,6 +79,23 @@ market:
   min-price: 1.0
   max-price: 1000000000.0
 
+# Player-sold kits are opt-in. The server administrator can enable them and run /market reload.
+kits:
+  enabled: false
+  # Templates select items already in the seller's inventory. The seller sets the price.
+  # Set a template's name to override its menu label.
+  templates:
+    iron-starter:
+      items:
+        IRON_HELMET: 1
+        IRON_CHESTPLATE: 1
+        IRON_LEGGINGS: 1
+        IRON_BOOTS: 1
+        IRON_SWORD: 1
+        IRON_AXE: 1
+        IRON_PICKAXE: 1
+        COOKED_BEEF: 32
+
 # Auction Settings
 auction:
   # Maximum active auctions per player

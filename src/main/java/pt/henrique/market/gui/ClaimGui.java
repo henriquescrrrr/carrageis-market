@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -123,8 +124,14 @@ public class ClaimGui implements MarketGui {
 
         List<String> lore = new ArrayList<>();
         lore.add("");
+        var claimReason = claimItem.getReason();
+        String reason = switch (claimReason) {
+            case BUY_ORDER, KIT_PURCHASE, CANCELLED_KIT, EXPIRED_KIT -> msgManager.getRawP(
+                    player, "claim-reasons." + claimReason.name().toLowerCase(Locale.ROOT));
+            default -> claimReason.getDisplayName();
+        };
         lore.addAll(msgManager.getLore("claim-item-info", Map.of(
-                "reason", claimItem.getReason().getDisplayName(),
+                "reason", reason,
                 "source", claimItem.getSourceInfo() != null ? claimItem.getSourceInfo() : "Unknown",
                 "date", age
         )));

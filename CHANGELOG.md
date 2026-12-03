@@ -5,6 +5,14 @@ All notable changes to Market will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0]
+
+- Publish separate builds for Minecraft 1.21.11, 26.2, and 26.3.
+- Add MultiBank-backed buy orders with partial deliveries, reserved balances, and refunds for unfilled quantities.
+- Add price alerts for fixed-price player listings. Players set a per-unit ceiling and can open a matching listing from the join notification.
+- Add optional player-sold kits with one price and a preview of every stack. Kits are disabled by default and can be enabled in `config.yml`.
+- Include a configurable iron kit template with armor, a sword, an axe, a pickaxe, and 32 cooked steaks. Sellers use items from their inventory and set their own price.
+
 ## [2.2.0] - 2026-10-01
 
 Requires Minecraft 26.3 or 26.2 and Java 25. Two jars from the same source: `market-2.2.0+mc26.3.jar` and `market-2.2.0+mc26.2.jar`. On 1.21.x use 2.1.0.
@@ -33,6 +41,18 @@ Requires Minecraft 26.3 or 26.2 and Java 25. Two jars from the same source: `mar
 - Built against Paper 26.3 on Java 25 and tested on Paper 26.3 build 140, which Paper still marks as beta: there was no stable 26.3 build when this was released. The 26.2 jar is built against Paper 26.2 from the same source.
 - On an existing server, prices for the new items come from the jar's defaults until `prices.yml` names them. `items.yml` on disk is not merged, so new items land in a category picked from their name until they are added to it.
 - Tests run against MockBukkit for 26.2: 22 pass, 4 of them new, covering what counts as a stack holding other stacks.
+## [2.2.1] - 2026-11-23
+
+### Fixed
+
+- **After one player created a listing, nobody else could.** Every player shared
+  the same create-listing screen, and its double-click guard stayed on after a
+  listing went through, so CONFIRM did nothing, with no message, until the
+  server restarted. Auctions had the same fault. Each player now gets their own
+  copy of every market screen, which also stops two players who browse, list or
+  claim at the same time from overwriting each other's page.
+- The server shop skips `LEGACY_*` materials before asking whether they are air,
+  so building the item list no longer touches the legacy-material bridge.
 
 ## [2.1.0] - 2026-08-21
 

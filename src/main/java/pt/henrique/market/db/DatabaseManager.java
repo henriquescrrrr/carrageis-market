@@ -100,7 +100,7 @@ public class DatabaseManager {
     /**
      * Gets a connection from the pool.
      */
-    private Connection getConnection() throws SQLException {
+    Connection getConnection() throws SQLException {
         return dataSource.getConnection();
     }
 
@@ -386,15 +386,17 @@ public class DatabaseManager {
     public CompletableFuture<Boolean> purchaseListing(int listingId, UUID buyerUuid, String buyerName) {
         return CompletableFuture.supplyAsync(() -> {
             String sql = "UPDATE listings SET status = 'SOLD', buyer_uuid = ?, buyer_name = ?, sold_at = ? " +
-                         "WHERE id = ? AND status = 'ACTIVE'";
+                         "WHERE id = ? AND status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > ?)";
 
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
 
                 stmt.setString(1, buyerUuid.toString());
                 stmt.setString(2, buyerName);
-                stmt.setLong(3, Instant.now().toEpochMilli());
+                long now = Instant.now().toEpochMilli();
+                stmt.setLong(3, now);
                 stmt.setInt(4, listingId);
+                stmt.setLong(5, now);
 
                 int updated = stmt.executeUpdate();
                 return updated > 0;
@@ -819,32 +821,36 @@ public class DatabaseManager {
      */
     public CompletableFuture<Integer> addClaimItem(ClaimItem claimItem) {
         return CompletableFuture.supplyAsync(() -> {
-            String sql = """
-                INSERT INTO claim_storage (player_uuid, item_data, reason, source_info, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """;
-
-            try (Connection conn = getConnection();
-                 PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-
-                stmt.setString(1, claimItem.getPlayerUuid().toString());
-                stmt.setString(2, ItemSerializer.serialize(claimItem.getItem()));
-                stmt.setString(3, claimItem.getReason().name());
-                stmt.setString(4, claimItem.getSourceInfo());
-                stmt.setLong(5, claimItem.getCreatedAt().toEpochMilli());
-
-                stmt.executeUpdate();
-
-                try (ResultSet rs = stmt.getGeneratedKeys()) {
-                    if (rs.next()) {
-                        return rs.getInt(1);
-                    }
-                }
+            try (Connection conn = getConnection()) {
+                return insertClaim(conn, claimItem.getPlayerUuid(), ItemSerializer.serialize(claimItem.getItem()),
+                        claimItem.getReason(), claimItem.getSourceInfo(), claimItem.getCreatedAt().toEpochMilli());
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING, "Failed to add claim item", e);
             }
             return -1;
         });
+    }
+
+    int insertClaim(Connection connection, UUID player, String serializedItem, ClaimItem.ClaimReason reason,
+                    String source, long createdAt) throws SQLException {
+        String sql = """
+                INSERT INTO claim_storage (player_uuid, item_data, reason, source_info, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, player.toString());
+            statement.setString(2, serializedItem);
+            statement.setString(3, reason.name());
+            statement.setString(4, source);
+            statement.setLong(5, createdAt);
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+        }
+        return -1;
     }
 
     /**
@@ -915,6 +921,22 @@ public class DatabaseManager {
                 plugin.getLogger().log(Level.WARNING, "Failed to remove claim item", e);
             }
             return false;
+        });
+    }
+
+    public CompletableFuture<Void> retireDeliveredClaims(UUID player, int[] ids) {
+        return CompletableFuture.runAsync(() -> {
+            try (Connection connection = getConnection(); PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM claim_storage WHERE player_uuid = ? AND id = ?")) {
+                for (int id : ids) {
+                    statement.setString(1, player.toString());
+                    statement.setInt(2, id);
+                    statement.addBatch();
+                }
+                statement.executeBatch();
+            } catch (SQLException failure) {
+                throw new java.util.concurrent.CompletionException(failure);
+            }
         });
     }
 

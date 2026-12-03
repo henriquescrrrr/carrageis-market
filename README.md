@@ -4,7 +4,7 @@
 [![GitHub License](https://img.shields.io/github/license/henriquescrrrr/carrageis-market)](LICENSE)
 
 A unified, GUI-only **marketplace plugin** for Minecraft Paper/Purpur.
-Version 2.2.0 ships two jars from the same source: `+mc26.3` for Minecraft 26.3 and `+mc26.2` for 26.2. On 1.21.x use 2.1.0 (`+mc1.21.11`).
+Version 2.3.0 has separate jars for Minecraft 1.21.11 (`+mc1.21.11`), 26.2 (`+mc26.2`), and 26.3 (`+mc26.3`).
 
 One command (`/market`) opens a **hub GUI** with three main sections:
 **Server Market** — Buy/sell any item from the server at fixed prices (large spread encourages player trading)
@@ -30,8 +30,8 @@ Server Market
 - Per-item and per-category price overrides in `prices.yml`
 - Transaction logging to SQLite
 
-Economy: MultiBank Integration
-- Uses **MultiBank** as the sole economy provider (no Vault/Essentials)
+Economy integration
+- Uses **MultiBank** or an economy provider connected through **Vault**
 - All monetary values handled in **cents** (long) for precision
 - Fully **async** — economy operations never block the main thread
 - Configurable **server shop bank account** for auditable transfers
@@ -42,6 +42,27 @@ Community Market (Player Listings)
 - Browse paginated listings with sorting
 - Safe atomic purchases to prevent double-buying
 - Configurable taxes on sales
+
+### Buy orders, price alerts, and kits
+
+- **Buy orders** (`/market orders`). Choose a vanilla item, quantity, unit price, and expiry. MultiBank reserves the total. Other players can deliver part of the order. The buyer collects each delivery from Claim Storage, and the balance for unfilled items is returned when the order is cancelled or expires. Orders require MultiBank as the active economy provider.
+- **Price alerts** (`/market alerts`). Create an alert for an item and set the maximum price per unit. On your next join, Market checks active fixed-price player listings and links you to matches. Open the alert again to view current matches, change the ceiling, or remove it.
+- **Kits** (`/market kits`). Sellers select several stacks and set one price for the lot. Buyers can inspect the contents before paying and collect their items from Claim Storage. Sellers can manage existing offers with `/market mykits`, including after an administrator disables the feature.
+
+Kits are disabled by default. To enable them, an administrator can edit `plugins/Market/config.yml` and run `/market reload`:
+
+```yaml
+kits:
+  enabled: true
+```
+
+Under `kits.templates`, the default `iron-starter` template contains a full set of iron armor, an iron sword, axe, and pickaxe, and 32 cooked steaks. Sellers can apply it from **Kits → Create kit → Choose template**. Market selects the matching items from the seller's inventory, and the seller sets the price before publishing. To customize a template, edit its material counts under `items` and optionally set a `name`, then run `/market reload`.
+
+If the economy provider cannot confirm a kit charge, the purchase stays pending. Administrators can use `/market kitresolve <kit-UUID> inspect` to identify the charge. After checking the economy ledger, use `charged` to complete the purchase or `uncharged` to release the kit. Resolution does not debit the buyer again.
+
+The kit quota uses `market.max-listings-per-player` and is counted separately from individual listings. Both use the same listing cooldown.
+
+If an earnings withdrawal needs verification, use `/market earningsresolve <player-UUID> inspect`. Find the payment by its `Market earnings <operation-UUID>` memo where the economy provider supports transaction memos. Run `/market earningsresolve <operation-UUID> paid` only for a verified payment, or `unpaid` to release the earnings for another attempt after confirming the payment did not go through.
 
 Auction System
 - Start auctions with minimum bid and optional buyout price
@@ -79,12 +100,12 @@ Requirements
 
 | Requirement | Version |
 |-------------|---------|
-| **Server** | Paper or Purpur 26.3 or 26.2 (2.1.0 for 1.21.x) |
-| **Java** | Java 25 |
-| **Economy** | [MultiBank](https://github.com/henriquescrrrr/carrageis-multibank) |
+| **Server** | Paper or Purpur 1.21.11, 26.2, or 26.3 |
+| **Java** | Java 21 for 1.21.11, Java 25 for 26.2 and 26.3 |
+| **Economy** | [MultiBank](https://github.com/henriquescrrrr/carrageis-multibank) or a Vault economy provider. Buy orders require MultiBank. |
 
 ### Economy Setup
-Market uses **MultiBank** for all economy operations:
+To configure Market with **MultiBank**:
 
 1. Install [MultiBank](https://github.com/henriquescrrrr/carrageis-multibank) on your server
 2. Create a server shop bank account (default ID: `server-shop`)
