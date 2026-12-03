@@ -223,8 +223,9 @@ public class MaterialUtil {
      */
     public static boolean isValidShopMaterial(Material material) {
         if (material == null) return false;
-        if (material.isAir()) return false;
+        // LEGACY_ first: isAir() on a legacy constant goes through the legacy-material bridge.
         if (material.name().startsWith("LEGACY_")) return false;
+        if (material.isAir()) return false;
         if (!material.isItem()) return false;
         return switch (material) {
             case COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK,

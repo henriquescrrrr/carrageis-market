@@ -234,9 +234,9 @@ public class ItemSelectionGui implements MarketGui {
                         itemWithQuantity.setAmount(quantity);
 
                         if (mode == SelectionMode.LISTING) {
-                            guiManager.getCreateListingGui().openWithItem(player, playerInvSlot, itemWithQuantity);
+                            new CreateListingGui(plugin, guiManager).openWithItem(player, playerInvSlot, itemWithQuantity);
                         } else {
-                            guiManager.getCreateAuctionGui().openWithItem(player, playerInvSlot, itemWithQuantity);
+                            new CreateAuctionGui(plugin, guiManager).openWithItem(player, playerInvSlot, itemWithQuantity);
                         }
                     } else {
                         // User cancelled - go back to item selection
@@ -249,9 +249,9 @@ public class ItemSelectionGui implements MarketGui {
                 singleItem.setAmount(1);
 
                 if (mode == SelectionMode.LISTING) {
-                    guiManager.getCreateListingGui().openWithItem(player, playerInvSlot, singleItem);
+                    new CreateListingGui(plugin, guiManager).openWithItem(player, playerInvSlot, singleItem);
                 } else {
-                    guiManager.getCreateAuctionGui().openWithItem(player, playerInvSlot, singleItem);
+                    new CreateAuctionGui(plugin, guiManager).openWithItem(player, playerInvSlot, singleItem);
                 }
             }
         }

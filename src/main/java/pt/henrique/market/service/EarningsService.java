@@ -2,9 +2,18 @@ package pt.henrique.market.service;
 
 import org.bukkit.entity.Player;
 import pt.henrique.market.Market;
+import pt.henrique.market.db.EarningsRepository;
+import pt.henrique.market.db.EarningsRepository.Payout;
+import pt.henrique.market.economy.EconomyManager;
 
+import java.sql.SQLException;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 /**
  * Service layer for managing player earnings.
@@ -13,9 +22,16 @@ import java.util.concurrent.CompletableFuture;
 public class EarningsService {
 
     private final Market plugin;
+    private final EarningsRepository payouts;
+    private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
 
     public EarningsService(Market plugin) {
         this.plugin = plugin;
+        this.payouts = new EarningsRepository(plugin.getDatabaseManager());
+    }
+
+    public void initialize() throws SQLException {
+        payouts.initialize();
     }
 
     /**
@@ -35,30 +51,65 @@ public class EarningsService {
      * @return CompletableFuture with the withdrawal result
      */
     public CompletableFuture<WithdrawResult> withdrawAll(Player player) {
-        return getPendingEarnings(player.getUniqueId())
-                .thenCompose(amount -> {
-                    if (amount <= 0) {
-                        return CompletableFuture.completedFuture(WithdrawResult.NO_EARNINGS);
-                    }
+        UUID playerId = player.getUniqueId();
+        if (!busy.add(playerId)) return CompletableFuture.completedFuture(WithdrawResult.FAILED);
 
-                    // Mark earnings as withdrawn in database first
-                    return plugin.getDatabaseManager().withdrawAllEarnings(player.getUniqueId())
-                            .thenApply(success -> {
-                                if (!success) {
-                                    return WithdrawResult.FAILED;
-                                }
+        String provider = plugin.getEconomyManager().getProviderName();
+        return database(() -> payouts.reserve(playerId, provider))
+                .thenCompose(reserved -> reserved.map(payout -> withdraw(payout, provider))
+                        .orElseGet(() -> CompletableFuture.completedFuture(WithdrawResult.NO_EARNINGS)))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.WARNING, "Failed to withdraw Market earnings for " + playerId, error);
+                    return WithdrawResult.FAILED;
+                })
+                .whenComplete((result, error) -> busy.remove(playerId));
+    }
 
-                                // Deposit to player's economy account
-                                if (!plugin.getEconomyManager().deposit(player.getUniqueId(), amount)) {
-                                    // Economy failed - this is a problem
-                                    // The earnings are marked as withdrawn but money wasn't given
-                                    plugin.getLogger().severe("Failed to deposit " + amount + " to " + player.getName() + " after marking earnings as withdrawn!");
-                                    return WithdrawResult.ECONOMY_ERROR;
-                                }
+    private CompletableFuture<WithdrawResult> withdraw(Payout payout, String provider) {
+        if (payout.status() != EarningsRepository.Status.RESERVED) {
+            return CompletableFuture.completedFuture(WithdrawResult.ECONOMY_ERROR);
+        }
+        return database(() -> payouts.markSubmitted(payout, provider)).thenCompose(submitted -> {
+            if (!submitted) return CompletableFuture.completedFuture(WithdrawResult.FAILED);
+            return plugin.getEconomyManager().depositCents(payout.player(), payout.amountCents(),
+                            "Market earnings " + payout.id())
+                    .thenCompose(paid -> {
+                        if (!paid) return CompletableFuture.completedFuture(false);
+                        return database(() -> payouts.resolve(payout, true));
+                    })
+                    .handle((paid, error) -> {
+                        if (error == null && Boolean.TRUE.equals(paid)) {
+                            return WithdrawResult.success(EconomyManager.toDouble(payout.amountCents()));
+                        }
+                        plugin.getLogger().log(Level.WARNING, "Market earnings payout " + payout.id()
+                                + " needs reconciliation for " + payout.player(), error);
+                        return WithdrawResult.ECONOMY_ERROR;
+                    });
+        });
+    }
 
-                                return WithdrawResult.success(amount);
-                            });
-                });
+    public CompletableFuture<Optional<Payout>> inspectWithdrawal(UUID player) {
+        return database(() -> payouts.inspectPlayer(player));
+    }
+
+    public CompletableFuture<Boolean> resolveWithdrawal(UUID operationId, boolean paid) {
+        return database(() -> payouts.inspectPayout(operationId)).thenCompose(payout -> {
+            if (payout.isEmpty()) return CompletableFuture.completedFuture(false);
+            Payout current = payout.get();
+            if (!busy.add(current.player())) return CompletableFuture.completedFuture(false);
+            return database(() -> payouts.resolve(current, paid))
+                    .whenComplete((resolved, error) -> busy.remove(current.player()));
+        });
+    }
+
+    private static <T> CompletableFuture<T> database(SqlCall<T> operation) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return operation.call();
+            } catch (SQLException error) {
+                throw new CompletionException(error);
+            }
+        });
     }
 
     /**
@@ -72,6 +123,11 @@ public class EarningsService {
     public CompletableFuture<Integer> addEarnings(UUID playerUuid, double amount, String source) {
         var earnings = new pt.henrique.market.model.PendingEarnings(playerUuid, amount, source);
         return plugin.getDatabaseManager().addPendingEarnings(earnings);
+    }
+
+    @FunctionalInterface
+    private interface SqlCall<T> {
+        T call() throws SQLException;
     }
 
     /**

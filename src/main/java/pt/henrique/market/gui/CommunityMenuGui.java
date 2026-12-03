@@ -12,12 +12,13 @@ import pt.henrique.market.util.SoundUtil;
 import pt.henrique.market.util.TextUtil;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Community Market sub-menu GUI.
  * Provides access to community/player-to-player features:
  * browse listings, create listing, my listings,
- * and a shortcut to the Auctions area.
+ * auctions, buy orders, price alerts, and optional player-sold kits.
  *
  * Note: Claim Items and Earnings have been moved to the Main Menu.
  *
@@ -25,16 +26,9 @@ import java.util.Map;
  *   Row 0: Filler
  *   Row 1: [ Browse Listings ] [  Create Listing  ] [  My Listings  ]
  *   Row 2: Filler
- *   Row 3: [          ] [  Auctions ➜  ] [          ]
- *   Row 4: Filler
- *   Row 5: [filler..] [ Back ] [filler..]
- *
- * Slot map:
- *   Browse Listings = slot 11
- *   Create Listing  = slot 13
- *   My Listings     = slot 15
- *   Auctions entry  = slot 31
- *   Back button     = slot 49 (bottom center)
+ *   Row 3: [ Buy Orders ] [ Auctions ] [ Price Alerts ]
+ *   Row 4: [ Optional Kits ]
+ *   Row 5: Back
  */
 public class CommunityMenuGui implements MarketGui {
 
@@ -52,6 +46,9 @@ public class CommunityMenuGui implements MarketGui {
     private static final int SLOT_MY_LISTINGS = 15;
     /** Shortcut to Auctions area */
     private static final int SLOT_AUCTIONS = 31;
+    private static final int SLOT_ORDERS = 29;
+    private static final int SLOT_ALERTS = 33;
+    private static final int SLOT_KITS = 40;
     /** Back to Main Menu */
     private static final int SLOT_BACK = 53;
 
@@ -133,6 +130,20 @@ public class CommunityMenuGui implements MarketGui {
                 .lore(msgManager.getLore(lang, "auctions"))
                 .build());
 
+        if (plugin.getBuyOrderService().isAvailable()) {
+            inventory.setItem(SLOT_ORDERS, new ItemBuilder(Material.WRITABLE_BOOK)
+                    .name(msgManager.getRaw(lang, "community-tools.orders"))
+                    .build());
+        }
+        inventory.setItem(SLOT_ALERTS, new ItemBuilder(Material.BELL)
+                .name(msgManager.getRaw(lang, "price-alerts.menu"))
+                .build());
+        if (plugin.getConfig().getBoolean("kits.enabled", false)) {
+            inventory.setItem(SLOT_KITS, new ItemBuilder(Material.BUNDLE)
+                    .name(msgManager.getRaw(lang, "community-tools.kits"))
+                    .build());
+        }
+
         // ── Bottom bar ──────────────────────────────────────────────
 
         // Back to Main Menu
@@ -179,8 +190,31 @@ public class CommunityMenuGui implements MarketGui {
                     noPermission(player);
                 }
             }
+            case SLOT_ORDERS -> {
+                if (plugin.getBuyOrderService().isAvailable()) {
+                    openCommunityTool(player, plugin.getBuyOrderService()::open);
+                }
+            }
+            case SLOT_ALERTS -> openCommunityTool(player, plugin.getPriceAlertService()::open);
+            case SLOT_KITS -> {
+                if (plugin.getConfig().getBoolean("kits.enabled", false)) {
+                    openCommunityTool(player, plugin.getKitService()::open);
+                }
+            }
             case SLOT_BACK -> guiManager.openMainMenu(player);
         }
+    }
+
+    private void openCommunityTool(Player player, Consumer<Player> open) {
+        if (!player.hasPermission("market.community")) {
+            noPermission(player);
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && player.getOpenInventory().getTopInventory() == inventory) {
+                open.accept(player);
+            }
+        });
     }
 
     private void noPermission(Player player) {

@@ -161,11 +161,12 @@ public class EarningsGui implements MarketGui {
                                         });
                                     });
                         } else {
-                            if ("no_earnings".equals(result.getError())) {
-                                player.sendMessage(msgManager.getPrefixed("messages.earnings-empty"));
-                            } else {
-                                player.sendMessage(msgManager.getPrefixed("messages.earnings-empty"));
-                            }
+                            String key = switch (result.getError()) {
+                                case "no_earnings" -> "messages.earnings-empty";
+                                case "economy_error" -> "community-tools.earnings-pending";
+                                default -> "community-tools.earnings-retry";
+                            };
+                            player.sendMessage(msgManager.getPrefixedP(player, key));
                             playSound(player, plugin.getConfigManager().getErrorSound());
                         }
                     });

@@ -85,6 +85,10 @@ public class ClaimItem {
         AUCTION_NO_BIDS("Auction Ended (No Bids)"),
         CANCELLED_AUCTION("Cancelled Auction"),
         PURCHASE_FULL_INVENTORY("Purchase (Inventory Full)"),
+        BUY_ORDER("Buy Order Delivery"),
+        KIT_PURCHASE("Kit Purchase"),
+        CANCELLED_KIT("Cancelled Kit"),
+        EXPIRED_KIT("Expired Kit"),
         OUTBID_REFUND("Outbid Refund"),
         ADMIN_RETURN("Admin Return");
 

@@ -6,6 +6,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import pt.henrique.market.Market;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,25 @@ public class InventoryUtil {
         }
 
         return leftover.values().iterator().next();
+    }
+
+    public static boolean isLegalStack(ItemStack item) {
+        return item == null || item.getType().isAir()
+                || item.getAmount() <= Math.max(1, item.getMaxStackSize());
+    }
+
+    /** Adds legal stacks and returns all leftovers so callers can roll back a partial delivery. */
+    public static List<ItemStack> giveItemSplit(Player player, ItemStack item) {
+        if (item == null || item.getType().isAir() || item.getAmount() <= 0) return List.of();
+
+        int maxStack = Math.max(1, item.getMaxStackSize());
+        List<ItemStack> parts = new ArrayList<>();
+        for (int remaining = item.getAmount(); remaining > 0; remaining -= maxStack) {
+            ItemStack part = item.clone();
+            part.setAmount(Math.min(remaining, maxStack));
+            parts.add(part);
+        }
+        return new ArrayList<>(player.getInventory().addItem(parts.toArray(new ItemStack[0])).values());
     }
 
     /**

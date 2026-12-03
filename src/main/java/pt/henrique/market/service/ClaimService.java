@@ -1,15 +1,23 @@
 package pt.henrique.market.service;
 
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import pt.henrique.market.Market;
 import pt.henrique.market.model.ClaimItem;
 import pt.henrique.market.util.InventoryUtil;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.logging.Level;
 
 /**
  * Service layer for managing claim storage.
@@ -18,9 +26,12 @@ import java.util.concurrent.CompletableFuture;
 public class ClaimService {
 
     private final Market plugin;
+    private final NamespacedKey receiptKey;
+    private final Set<UUID> transfers = ConcurrentHashMap.newKeySet();
 
     public ClaimService(Market plugin) {
         this.plugin = plugin;
+        receiptKey = new NamespacedKey(plugin, "claim-receipt");
     }
 
     /**
@@ -62,6 +73,13 @@ public class ClaimService {
                     if (claimItem == null) {
                         return CompletableFuture.completedFuture(ClaimResult.NOT_FOUND);
                     }
+                    if (requiresReceipt(claimItem)) {
+                        return claimWithReceipt(player, List.of(claimItem)).thenApply(count -> switch (count) {
+                            case -1 -> ClaimResult.FAILED;
+                            case 0 -> ClaimResult.INVENTORY_FULL;
+                            default -> ClaimResult.SUCCESS;
+                        });
+                    }
 
                     // Check inventory space
                     if (!InventoryUtil.hasSpace(player, claimItem.getItem())) {
@@ -102,7 +120,18 @@ public class ClaimService {
      */
     public CompletableFuture<Integer> claimAll(Player player) {
         return plugin.getDatabaseManager().getPlayerClaimItems(player.getUniqueId())
-                .thenApply(items -> {
+                .thenCompose(items -> {
+                    var receipted = items.stream().filter(ClaimService::requiresReceipt).toList();
+                    var older = items.stream().filter(item -> !requiresReceipt(item)).toList();
+                    var delivered = receipted.isEmpty() ? CompletableFuture.completedFuture(0)
+                            : claimWithReceipt(player, receipted);
+                    return delivered.thenCombine(claimOlderItems(player, older),
+                            (current, legacy) -> Math.max(current, 0) + legacy);
+                });
+    }
+
+    private CompletableFuture<Integer> claimOlderItems(Player player, List<ClaimItem> items) {
+        return CompletableFuture.supplyAsync(() -> {
                     int claimed = 0;
 
                     for (ClaimItem item : items) {
@@ -136,6 +165,97 @@ public class ClaimService {
 
                     return claimed;
                 });
+    }
+
+    public void recoverSavedClaims(Player player) {
+        if (player.getPersistentDataContainer().has(receiptKey, PersistentDataType.INTEGER_ARRAY)) {
+            claimWithReceipt(player, List.of());
+        }
+    }
+
+    private static boolean requiresReceipt(ClaimItem item) {
+        return switch (item.getReason()) {
+            case BUY_ORDER, KIT_PURCHASE, CANCELLED_KIT, EXPIRED_KIT -> true;
+            default -> false;
+        };
+    }
+
+    private CompletableFuture<Integer> claimWithReceipt(Player player, List<ClaimItem> items) {
+        UUID owner = player.getUniqueId();
+        if (!transfers.add(owner)) return CompletableFuture.completedFuture(-1);
+
+        return settleReceipt(player).thenCompose(ignored -> {
+            if (items.isEmpty()) return CompletableFuture.completedFuture(0);
+            Set<Integer> selected = items.stream().map(ClaimItem::getId).collect(java.util.stream.Collectors.toSet());
+            return getPlayerClaimItems(owner).thenCompose(current -> {
+                var remaining = current.stream().filter(item -> selected.contains(item.getId())).toList();
+                if (remaining.isEmpty()) return CompletableFuture.completedFuture(0);
+                return onMain(() -> deliver(player, remaining)).thenCompose(count -> count > 0
+                        ? settleReceipt(player).thenApply(settled -> count) : CompletableFuture.completedFuture(count));
+            });
+        }).exceptionally(failure -> {
+            plugin.getLogger().log(Level.WARNING, "Claim delivery needs another attempt for " + owner, failure);
+            return -1;
+        }).whenComplete((result, failure) -> transfers.remove(owner));
+    }
+
+    private CompletableFuture<Void> settleReceipt(Player player) {
+        return onMain(() -> player.getPersistentDataContainer().get(receiptKey, PersistentDataType.INTEGER_ARRAY))
+                .thenCompose(ids -> {
+                    if (ids == null || ids.length == 0) return CompletableFuture.completedFuture(null);
+                    return plugin.getDatabaseManager().retireDeliveredClaims(player.getUniqueId(), ids)
+                            .thenCompose(ignored -> onMain(() -> {
+                                if (player.isOnline()) player.getPersistentDataContainer().remove(receiptKey);
+                                return null;
+                            }));
+                });
+    }
+
+    private int deliver(Player player, List<ClaimItem> items) {
+        if (!player.isOnline() || player.isDead() || !player.hasPermission("market.claim")) return -1;
+
+        ItemStack[] original = copyStorage(player);
+        List<Integer> ids = new ArrayList<>();
+        try {
+            for (ClaimItem claim : items) {
+                ItemStack[] before = copyStorage(player);
+                if (!InventoryUtil.giveItemSplit(player, claim.getItem()).isEmpty()) {
+                    player.getInventory().setStorageContents(before);
+                    break;
+                }
+                ids.add(claim.getId());
+            }
+            if (ids.isEmpty()) return 0;
+
+            // The inventory and receipt are saved together before the claim rows are retired.
+            player.getPersistentDataContainer().set(receiptKey, PersistentDataType.INTEGER_ARRAY,
+                    ids.stream().mapToInt(Integer::intValue).toArray());
+            player.saveData();
+            return ids.size();
+        } catch (RuntimeException failure) {
+            player.getInventory().setStorageContents(original);
+            player.getPersistentDataContainer().remove(receiptKey);
+            throw failure;
+        }
+    }
+
+    private static ItemStack[] copyStorage(Player player) {
+        return Arrays.stream(player.getInventory().getStorageContents())
+                .map(item -> item == null ? null : item.clone()).toArray(ItemStack[]::new);
+    }
+
+    private <T> CompletableFuture<T> onMain(Supplier<T> operation) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Runnable task = () -> {
+            try {
+                result.complete(operation.get());
+            } catch (RuntimeException failure) {
+                result.completeExceptionally(failure);
+            }
+        };
+        if (Bukkit.isPrimaryThread()) task.run();
+        else Bukkit.getScheduler().runTask(plugin, task);
+        return result;
     }
 
     /**
