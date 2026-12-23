@@ -4,7 +4,7 @@
 [![GitHub License](https://img.shields.io/github/license/henriquescrrrr/carrageis-market)](LICENSE)
 
 A unified, GUI-only **marketplace plugin** for Minecraft Paper/Purpur.
-Version 2.3.0 has separate jars for Minecraft 1.21.11 (`+mc1.21.11`), 26.2 (`+mc26.2`), and 26.3 (`+mc26.3`).
+Version 2.4.0 has separate jars for Minecraft 26.2 (`+mc26.2`), 26.3 (`+mc26.3`), and 26.4 (`+mc26.4`, which also runs on 26.4.1). Version 2.3.0 is the latest one for 1.21.11 (`+mc1.21.11`).
 
 One command (`/market`) opens a **hub GUI** with three main sections:
 **Server Market** — Buy/sell any item from the server at fixed prices (large spread encourages player trading)
@@ -100,8 +100,8 @@ Requirements
 
 | Requirement | Version |
 |-------------|---------|
-| **Server** | Paper or Purpur 1.21.11, 26.2, or 26.3 |
-| **Java** | Java 21 for 1.21.11, Java 25 for 26.2 and 26.3 |
+| **Server** | Paper or Purpur 1.21.11, 26.2, 26.3, 26.4, or 26.4.1 |
+| **Java** | Java 21 for 1.21.11, Java 25 for 26.2 and later |
 | **Economy** | [MultiBank](https://github.com/henriquescrrrr/carrageis-multibank) or a Vault economy provider. Buy orders require MultiBank. |
 
 ### Economy Setup

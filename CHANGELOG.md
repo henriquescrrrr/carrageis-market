@@ -5,6 +5,23 @@ All notable changes to Market will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-23
+
+Requires Minecraft 26.4 or 26.4.1 and Java 25. One jar, `market-2.4.0+mc26.4.jar`, for both. On 26.3, 26.2 and 1.21.11 use 2.3.0.
+
+### Added
+
+- **Prices and categories for the 28 new items of Minecraft 26.4**, each beside its family in the shop. Every price comes from an item already in the table: the packed ice bricks family from packed ice, the snow bricks family from the snow block, the calcite families from calcite, slabs at half the block, chiseled soulshale from the sculk sensor, the Flurry disc from Bounce, the Frostbite spawn egg from the stray egg.
+- Items that can be farmed sell low: brittle ice regenerates like cobblestone (0.25), ice balls drop from Frostbites, which any zombie in powder snow turns into (0.75), icicles grow under packed ice (1.00).
+- Freezing potions, splash and lingering potions and tipped arrows, normal and long, priced like poison of the same length on the buy side and at 65% of the brewing cost on the sell side.
+- Every 26.4 recipe, brewing included, and all 393 villager and wandering trader trades were checked for a buy-craft-sell loop: none involves a new row.
+
+### Changed
+
+- Built against Paper 26.4 on Java 25. Tested on Paper 26.4 build 71 and 26.4.1 build 83; Paper marks both as alpha, and there was no stable build when this was released. The same jar runs on 26.4 and 26.4.1. `api-version` is now `26.4`.
+- No existing price changed.
+- An existing server keeps its own `items.yml`. Until the new rows are added there, the new items land in a category picked from their name and freezing potions are not traded.
+
 ## [2.3.0]
 
 - Publish separate builds for Minecraft 1.21.11, 26.2, and 26.3.
